@@ -12,6 +12,7 @@ EchoGuard8Error	KEYWORD1
 begin	KEYWORD2
 read	KEYWORD2
 readRaw	KEYWORD2
+resetModules	KEYWORD2
 setSelectDelay	KEYWORD2
 setByteDelay	KEYWORD2
 lastError	KEYWORD2

@@ -13,7 +13,8 @@
     bad CRC       almost right: lower the clock, shorten the wires
 
   Type '+' or '-' in the serial monitor to change the SPI clock on the fly and find the
-  highest speed that works with your wiring.
+  highest speed that works with your wiring. Type 'r' to reset the 8 GNSS receivers (this
+  also checks that MOSI is wired: the board must acknowledge the command).
 
   Wiring: see the BasicRead example.
 
@@ -53,6 +54,13 @@ void handleSerial() {
     } else if (c == '-' && clockIndex > 0) {
       clockIndex--;
       applyClock();
+    } else if (c == 'r') {
+      Serial.print(F("Reset GNSS receivers: "));
+      if (gnss.resetModules()) {
+        Serial.println(F("acknowledged"));
+      } else {
+        Serial.println(EchoGuard8::errorName(gnss.lastError()));
+      }
     }
   }
 }
@@ -61,7 +69,7 @@ void setup() {
   Serial.begin(115200);
   while (!Serial && millis() < 3000) {
   }
-  Serial.println(F("EchoGuard8 PacketDump  ('+' / '-' change the SPI clock)"));
+  Serial.println(F("EchoGuard8 PacketDump  ('+' / '-' change the SPI clock, 'r' resets the receivers)"));
 
   applyClock();
 }

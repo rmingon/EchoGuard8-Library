@@ -41,6 +41,7 @@ void loop() {
 - **Array health**: receivers used, receivers rejected, spread between receivers
 - **Every packet is CRC-checked**; a corrupted read is refused, never returned
 - **Clear diagnostics** when something is wrong: no response, bad magic, bad CRC
+- **Receiver reset** from the host, confirmed by the board
 - **Full precision on 8-bit boards**: coordinates stay in integer degrees × 10⁷
 - Helpers for distance, coordinate printing and link supervision
 - No dependency beyond the `SPI` library shipped with every Arduino core
@@ -52,7 +53,7 @@ The board exposes its SPI port on connector `J11` (JST-SH, 6 pins).
 | J11 pin | Signal | Connect to |
 | :---: | --- | --- |
 | 1 | `SS` (active low) | Any free GPIO, the `csPin` given to the constructor |
-| 2 | `MOSI` | SPI `MOSI` |
+| 2 | `MOSI` | SPI `MOSI` (only needed for `resetModules()`) |
 | 3 | `MISO` | SPI `MISO` |
 | 4 | `SCK` | SPI `SCK` |
 | 5 | `GND` | `GND` |
@@ -90,7 +91,7 @@ Open them from *File > Examples > EchoGuard8*.
 | **BasicRead** | The minimum: read and print the position once per second. Start here. |
 | **TrustMonitor** | Using the trust status: logs every status change, supervises the link, and drives an LED (on, slow blink, fast blink). |
 | **Geofence** | A complete application: records a home position, measures the distance to it and raises an alarm outside a radius, using trusted solutions only. |
-| **PacketDump** | Wiring diagnostic: prints the raw packets in hexadecimal and lets you change the SPI clock from the serial monitor. |
+| **PacketDump** | Wiring diagnostic: prints the raw packets in hexadecimal and lets you change the SPI clock from the serial monitor. Type `r` to reset the receivers. |
 
 ## API
 
@@ -101,7 +102,8 @@ Open them from *File > Examples > EchoGuard8*.
 | `EchoGuard8(csPin, spi = SPI)` | Create the driver. Pass another `SPIClass` for boards with several buses. |
 | `begin(clockHz = 100000)` | Configure the chip select pin and start the SPI bus. |
 | `bool read(fix)` | Read one packet. Returns `true` when it is valid and decoded into `fix`. On failure `fix` is left untouched. |
-| `lastError()` | Why the last `read()` failed: `None`, `NoResponse`, `BadMagic`, `BadCrc`. |
+| `bool resetModules()` | Reset the 8 GNSS receivers (shared nRESET line). Returns `true` once the board acknowledges it. The fused solution drops to `NoFix` until the receivers send positions again. |
+| `lastError()` | Why the last `read()` or `resetModules()` failed: `None`, `NoResponse`, `BadMagic`, `BadCrc`, `NotAcknowledged`. |
 | `isUpdated()` | `true` when the last read returned a solution newer than the previous one. |
 | `ageMs()` | Milliseconds since the last valid packet. Use it to detect a lost link. |
 | `packetCount()`, `errorCount()` | Counters since `begin()`. |
@@ -148,6 +150,13 @@ Convenience accessors: `latitude()`, `longitude()` (degrees), `altitude()` (metr
 | `Interference` | Receivers disagree or geometry is poor | Do not rely on GNSS alone |
 | `NoFix` | No usable receiver | No position |
 
+## Commands
+
+`resetModules()` sends an 8-byte command frame on `MOSI` during a normal packet read, then
+reads a second packet to check that the board's command counter moved by one. A host that
+only reads (all zeros on `MOSI`) never triggers a command. The frame layout is documented in
+the [main repository](https://github.com/rmingon/EchoGuard-8#spi-interface).
+
 ## Timing
 
 The board prepares its packet at the moment chip select goes low, and answers from an
@@ -167,6 +176,7 @@ example: the CRC makes a marginal setup visible immediately.
 | `NoResponse` | Board not powered, `MISO` or `SS` not connected, missing common ground, wrong `csPin`. |
 | `BadMagic` | Data arrives but scrambled: clock too fast, select delay too short, `SCK` and `MOSI` swapped, missing level shifter. |
 | `BadCrc` | Almost right: lower the clock, shorten the wires, add a byte delay. |
+| `NotAcknowledged` | After `resetModules()`: packets are read fine but the board did not confirm the command. `MOSI` not connected, or board firmware older than the command support. |
 | Valid packets, `hasFix` stays `false` | The link works. The receivers have no fix yet: check the antennas and the sky view, a cold start takes around half a minute. |
 
 ## Compatibility

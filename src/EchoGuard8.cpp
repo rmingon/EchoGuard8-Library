@@ -22,7 +22,13 @@ const uint8_t kOffsetStatus = 24;
 const uint8_t kOffsetUsed = 25;
 const uint8_t kOffsetRejected = 26;
 const uint8_t kOffsetHasFix = 27;
+const uint8_t kOffsetCommandCount = 28;  // Commands accepted by the board, mod 256.
 const uint8_t kOffsetCrc = 30;
+
+// Command frame sent on MOSI at the start of a transaction: magic, command, argument, CRC.
+const uint32_t kCommandMagic = 0x31434745UL;  // "EGC1"
+const uint8_t kCommandSize = 8;
+const uint8_t kCommandResetModules = 0x01;
 
 const float kMetersPerDegree = 111320.0f;
 const float kDegToRad = 0.01745329252f;
@@ -76,12 +82,16 @@ void EchoGuard8::begin(uint32_t clockHz) {
 }
 
 void EchoGuard8::readRaw(uint8_t *buffer) {
+  transfer(nullptr, buffer);
+}
+
+void EchoGuard8::transfer(const uint8_t *tx, uint8_t *rx) {
   _spi->beginTransaction(SPISettings(_clockHz, MSBFIRST, SPI_MODE0));
   digitalWrite(_csPin, LOW);
   // The board builds the packet and loads its first byte when chip select falls.
   delayMicroseconds(_selectDelayUs);
   for (uint8_t i = 0; i < PACKET_SIZE; i++) {
-    buffer[i] = _spi->transfer(0x00);
+    rx[i] = _spi->transfer(tx != nullptr ? tx[i] : 0x00);
     if (_byteDelayUs != 0) {
       delayMicroseconds(_byteDelayUs);
     }
@@ -108,6 +118,47 @@ bool EchoGuard8::read(EchoGuard8Fix &fix) {
   _packetCount++;
 
   fix = decoded;
+  return true;
+}
+
+bool EchoGuard8::resetModules() {
+  return sendCommand(kCommandResetModules, 0);
+}
+
+bool EchoGuard8::sendCommand(uint8_t command, uint8_t argument) {
+  uint8_t frame[PACKET_SIZE] = {0};
+  frame[0] = (uint8_t)(kCommandMagic & 0xFF);
+  frame[1] = (uint8_t)((kCommandMagic >> 8) & 0xFF);
+  frame[2] = (uint8_t)((kCommandMagic >> 16) & 0xFF);
+  frame[3] = (uint8_t)((kCommandMagic >> 24) & 0xFF);
+  frame[4] = command;
+  frame[5] = argument;
+  uint16_t crc = crc16(frame, kCommandSize - 2);
+  frame[6] = (uint8_t)(crc & 0xFF);
+  frame[7] = (uint8_t)(crc >> 8);
+
+  // The packet read while sending was built before the command ran: it holds the old count.
+  uint8_t before[PACKET_SIZE];
+  transfer(frame, before);
+  EchoGuard8Fix unused;
+  if (!decode(before, unused, &_lastError)) {
+    _errorCount++;
+    return false;
+  }
+
+  uint8_t after[PACKET_SIZE];
+  readRaw(after);
+  if (!decode(after, unused, &_lastError)) {
+    _errorCount++;
+    return false;
+  }
+
+  if (after[kOffsetCommandCount] != (uint8_t)(before[kOffsetCommandCount] + 1)) {
+    _lastError = EchoGuard8Error::NotAcknowledged;
+    _errorCount++;
+    return false;
+  }
+  _lastError = EchoGuard8Error::None;
   return true;
 }
 
@@ -198,6 +249,8 @@ const char *EchoGuard8::errorName(EchoGuard8Error error) {
       return "bad magic";
     case EchoGuard8Error::BadCrc:
       return "bad CRC";
+    case EchoGuard8Error::NotAcknowledged:
+      return "not acknowledged";
   }
   return "?";
 }

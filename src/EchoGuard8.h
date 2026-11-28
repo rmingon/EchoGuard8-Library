@@ -5,7 +5,8 @@
 //
 // The board fuses 8 GNSS receivers and exposes one solution as an SPI slave. Each time the
 // chip select line goes low, it streams one 32-byte little-endian packet protected by a
-// CRC-16. This library reads that packet, validates it and decodes it.
+// CRC-16. This library reads that packet, validates it and decodes it. It can also send a
+// command to the board (reset of the GNSS receivers) in the same SPI transaction.
 
 #ifndef ECHOGUARD8_H
 #define ECHOGUARD8_H
@@ -13,7 +14,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 
-#define ECHOGUARD8_VERSION "0.1.0"
+#define ECHOGUARD8_VERSION "0.2.0"
 
 /// Confidence level computed by the board for the fused solution.
 enum class EchoGuard8Status : uint8_t {
@@ -28,7 +29,8 @@ enum class EchoGuard8Error : uint8_t {
   None = 0,
   NoResponse,  ///< Only 0x00 or 0xFF received: board unpowered, MISO or chip select not wired.
   BadMagic,    ///< Data received but not an EchoGuard-8 packet: wrong SPI mode, speed or timing.
-  BadCrc       ///< Packet corrupted in transit: lower the clock or shorten the wires.
+  BadCrc,      ///< Packet corrupted in transit: lower the clock or shorten the wires.
+  NotAcknowledged  ///< Command not confirmed by the board: MOSI not wired, or firmware too old.
 };
 
 /// One fused GNSS solution.
@@ -93,7 +95,14 @@ class EchoGuard8 {
   /// Read one packet without validating it. `buffer` must hold PACKET_SIZE bytes.
   void readRaw(uint8_t *buffer);
 
-  /// Reason of the last read() failure, EchoGuard8Error::None after a success.
+  /// Reset the 8 GNSS receivers through their shared nRESET line. They reboot and need a few
+  /// seconds to send positions again (longer without a hot start): the fused solution drops to
+  /// NO_FIX meanwhile. Needs MOSI wired (J11 pin 2).
+  /// @return true when the board confirmed the command. On failure lastError() gives the
+  ///         reason; with BadMagic or BadCrc the command may still have been received.
+  bool resetModules();
+
+  /// Reason of the last read() or command failure, EchoGuard8Error::None after a success.
   EchoGuard8Error lastError() const { return _lastError; }
 
   /// True when the last successful read() returned a solution computed after the previous one.
@@ -117,7 +126,7 @@ class EchoGuard8 {
 
   /// Human readable name: "NO_FIX", "OK", "DEGRADED", "INTERFERENCE".
   static const char *statusName(EchoGuard8Status status);
-  /// Human readable name: "none", "no response", "bad magic", "bad CRC".
+  /// Human readable name: "none", "no response", "bad magic", "bad CRC", "not acknowledged".
   static const char *errorName(EchoGuard8Error error);
 
   /// Ground distance in metres between two positions given in degrees x 1e7.
@@ -130,6 +139,11 @@ class EchoGuard8 {
   static void printDegrees(Print &out, int32_t valueE7);
 
  private:
+  /// One SS cycle: clock out `tx` (zeros when null) while reading PACKET_SIZE bytes into `rx`.
+  void transfer(const uint8_t *tx, uint8_t *rx);
+  /// Send a command frame and check that the board's command counter moved by one.
+  bool sendCommand(uint8_t command, uint8_t argument);
+
   SPIClass *_spi;
   uint8_t _csPin;
   uint32_t _clockHz;
