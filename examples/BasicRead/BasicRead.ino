@@ -3,13 +3,13 @@
 
   Reads the fused position of an EchoGuard-8 GNSS array once per second and prints it.
 
-  Wiring (connector J11 of the board, 3.3 V logic):
+  Wiring (connector J13 of the board, 3.3 V logic):
 
-    J11 pin 1  SS     ->  CS_PIN (any free GPIO)
-    J11 pin 2  MOSI   ->  MOSI
-    J11 pin 3  MISO   ->  MISO
-    J11 pin 4  SCK    ->  SCK
-    J11 pin 5  GND    ->  GND
+    J13 pin 8   SS     ->  CS_PIN (any free GPIO)
+    J13 pin 7   MOSI   ->  MOSI
+    J13 pin 6   MISO   ->  MISO
+    J13 pin 5   SCK    ->  SCK
+    J13 pin 3,4 GND    ->  GND
 
   The board uses 3.3 V logic: with a 5 V Arduino (Uno, Nano, Mega), use a level shifter.
   Power the board from its own 3.3 V supply, not from the 3.3 V pin of an Uno.

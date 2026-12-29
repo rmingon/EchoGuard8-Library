@@ -72,7 +72,7 @@ class EchoGuard8 {
   static const uint32_t DEFAULT_CLOCK_HZ = 100000UL;
   static const uint16_t DEFAULT_SELECT_DELAY_US = 500;
 
-  /// @param csPin  GPIO wired to the SS pin of the board (J11 pin 1).
+  /// @param csPin  GPIO wired to the SS pin of the board (J13 pin 8).
   /// @param spi    SPI bus to use, for boards with several buses.
   explicit EchoGuard8(uint8_t csPin, SPIClass &spi = SPI);
 
@@ -97,7 +97,7 @@ class EchoGuard8 {
 
   /// Reset the 8 GNSS receivers through their shared nRESET line. They reboot and need a few
   /// seconds to send positions again (longer without a hot start): the fused solution drops to
-  /// NO_FIX meanwhile. Needs MOSI wired (J11 pin 2).
+  /// NO_FIX meanwhile. Needs MOSI wired (J13 pin 7).
   /// @return true when the board confirmed the command. On failure lastError() gives the
   ///         reason; with BadMagic or BadCrc the command may still have been received.
   bool resetModules();

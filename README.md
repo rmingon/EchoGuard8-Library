@@ -48,16 +48,19 @@ void loop() {
 
 ## Wiring
 
-The board exposes its SPI port on connector `J11` (JST-SH, 6 pins).
+The board exposes its SPI port on connector `J13` (JST-SH, 8 pins).
 
-| J11 pin | Signal | Connect to |
+| J13 pin | Signal | Connect to |
 | :---: | --- | --- |
-| 1 | `SS` (active low) | Any free GPIO, the `csPin` given to the constructor |
-| 2 | `MOSI` | SPI `MOSI` (only needed for `resetModules()`) |
-| 3 | `MISO` | SPI `MISO` |
-| 4 | `SCK` | SPI `SCK` |
-| 5 | `GND` | `GND` |
-| 6 | `+3.3V` | The 3.3 V rail of the board, see below |
+| 1, 2 | `+3.3V` | The 3.3 V rail of the board, see below |
+| 3, 4 | `GND` | `GND` |
+| 5 | `SCK` | SPI `SCK` |
+| 6 | `MISO` | SPI `MISO` |
+| 7 | `MOSI` | SPI `MOSI` (only needed for `resetModules()`) |
+| 8 | `SS` (active low) | Any free GPIO, the `csPin` given to the constructor |
+
+Older boards with a 6-pin connector marked `J11` use another order: 1 `SS`, 2 `MOSI`, 3 `MISO`,
+4 `SCK`, 5 `GND`, 6 `+3.3V`. Check the marking on your board before you power it.
 
 Two points to get right:
 
